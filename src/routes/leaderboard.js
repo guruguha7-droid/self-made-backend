@@ -52,7 +52,7 @@ router.get('/', optionalAuth, (req, res) => {
 // Only updates if the new net_worth is HIGHER than the stored one.
 // Called automatically alongside saves.
 router.put('/', requireAuth, (req, res) => {
-  const { netWorth, cash, week, age } = req.body || {};
+  const { netWorth, cash, week, age, name } = req.body || {};
 
   if (typeof netWorth !== 'number' || typeof week !== 'number') {
     return res.status(400).json({ error: 'netWorth and week are required' });
@@ -63,6 +63,10 @@ router.put('/', requireAuth, (req, res) => {
   // Get player's username
   const player = db.prepare('SELECT username FROM players WHERE id = ?').get(req.player.id);
   if (!player) return res.status(404).json({ error: 'Player not found' });
+
+  // Use display name if provided, otherwise fall back to stored username
+  const displayName = (name && typeof name === 'string' && name.trim().length > 0)
+    ? name.trim().slice(0, 20) : player.username;
 
   // Upsert — only upgrade if new score is higher
   db.prepare(`
@@ -75,7 +79,7 @@ router.put('/', requireAuth, (req, res) => {
       week       = CASE WHEN excluded.net_worth >= net_worth THEN excluded.week ELSE week END,
       age        = CASE WHEN excluded.net_worth >= net_worth THEN excluded.age  ELSE age  END,
       updated_at = CASE WHEN excluded.net_worth >= net_worth THEN unixepoch()   ELSE updated_at END
-  `).run(req.player.id, player.username, netWorth, cash ?? 0, week, age ?? 25);
+  `).run(req.player.id, displayName, netWorth, cash ?? 0, week, age ?? 25);
 
   // Return caller's current rank
   const { total } = db.prepare('SELECT COUNT(*) AS total FROM leaderboard').get();
